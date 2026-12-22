@@ -1,28 +1,30 @@
-extends Area3D
+extends Area2D
 class_name QuinProjectile
-## 3D glowing sword qi wave or flying spiritual sword projectile.
+## 2D glowing spiritual sword / sword qi wave projectile.
 
-var velocity: Vector3 = Vector3(16.0, 0.0, 0.0)
+var velocity: Vector2 = Vector2(900.0, 0.0)
 var damage: int = 24
-var knockback: Vector2 = Vector2(5.5, 2.5)
-var lifetime: float = 1.6
+var knockback: Vector2 = Vector2(260.0, -140.0)
+var lifetime: float = 1.4
 var pierce: bool = true
-var glow_color: Color = Color(0.25, 0.95, 1.0)
+var glow_color: Color = Color(0.28, 0.96, 1.0)
 var is_rain_sword: bool = false
+var ground_y: float = 560.0
 var _hit_ids: Dictionary = {}
 var _elapsed: float = 0.0
 
 
 func setup(
-	start_pos: Vector3,
-	vel: Vector3,
+	start_pos: Vector2,
+	vel: Vector2,
 	dmg: int,
 	kb: Vector2,
 	color: Color,
-	sword_scale: Vector3 = Vector3(1.0, 1.0, 1.0),
+	sword_scale: Vector2 = Vector2.ONE,
 	can_pierce: bool = true,
-	life: float = 1.6,
-	rain_mode: bool = false
+	life: float = 1.4,
+	rain_mode: bool = false,
+	floor_y: float = 560.0
 ) -> void:
 	global_position = start_pos
 	velocity = vel
@@ -32,59 +34,66 @@ func setup(
 	pierce = can_pierce
 	lifetime = life
 	is_rain_sword = rain_mode
+	ground_y = floor_y
 	scale = sword_scale
-	rotation.z = atan2(vel.y, vel.x)
+	rotation = vel.angle()
 
 
 func _ready() -> void:
 	collision_layer = 4
 	collision_mask = 2
+	z_index = 11
 	body_entered.connect(_on_body_entered)
-	_build_visual()
+
+	var col := CollisionShape2D.new()
+	var rect := RectangleShape2D.new()
+	rect.size = Vector2(76.0, 26.0)
+	col.shape = rect
+	add_child(col)
 
 
-func _build_visual() -> void:
-	var shape_node := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(1.5, 0.55, 0.9)
-	shape_node.shape = box
-	add_child(shape_node)
+func _draw() -> void:
+	# Outer aura glow
+	var aura := PackedVector2Array([
+		Vector2(-48, -9),
+		Vector2(28, -11),
+		Vector2(54, 0),
+		Vector2(28, 11),
+		Vector2(-48, 9),
+	])
+	draw_colored_polygon(aura, Color(glow_color.r, glow_color.g, glow_color.b, 0.38))
 
-	var blade := MeshInstance3D.new()
-	var blade_mesh := BoxMesh.new()
-	blade_mesh.size = Vector3(1.55, 0.14, 0.18)
-	blade.mesh = blade_mesh
-	blade.material_override = QuinVFX.make_glow_material(glow_color, 5.2, 0.95)
-	add_child(blade)
+	# Crisp sword blade
+	var blade := PackedVector2Array([
+		Vector2(-32, -4),
+		Vector2(28, -5),
+		Vector2(48, 0),
+		Vector2(28, 5),
+		Vector2(-32, 4),
+	])
+	draw_colored_polygon(blade, glow_color)
 
-	var tip := MeshInstance3D.new()
-	var tip_mesh := CylinderMesh.new()
-	tip_mesh.top_radius = 0.0
-	tip_mesh.bottom_radius = 0.13
-	tip_mesh.height = 0.48
-	tip.mesh = tip_mesh
-	tip.position = Vector3(0.95, 0.0, 0.0)
-	tip.rotation_degrees = Vector3(0.0, 0.0, -90.0)
-	tip.material_override = QuinVFX.make_glow_material(Color(1.0, 1.0, 1.0), 4.0, 0.98)
-	add_child(tip)
+	# Hot white center core
+	var core := PackedVector2Array([
+		Vector2(-24, -1.8),
+		Vector2(30, -2),
+		Vector2(44, 0),
+		Vector2(30, 2),
+		Vector2(-24, 1.8),
+	])
+	draw_colored_polygon(core, Color.WHITE)
 
-	var guard := MeshInstance3D.new()
-	var guard_mesh := BoxMesh.new()
-	guard_mesh.size = Vector3(0.14, 0.5, 0.22)
-	guard.mesh = guard_mesh
-	guard.position = Vector3(-0.45, 0.0, 0.0)
-	guard.material_override = QuinVFX.make_glow_material(Color(1.0, 0.85, 0.35), 3.0, 1.0)
-	add_child(guard)
+	# Golden crossguard
+	draw_rect(Rect2(-34, -12, 6, 24), Color(1.0, 0.85, 0.35), true)
 
 
 func _physics_process(delta: float) -> void:
 	_elapsed += delta
 	global_position += velocity * delta
-	global_position.z = 0.0
 
-	if is_rain_sword and global_position.y <= 0.15:
-		QuinVFX.spawn_hit_sparks(get_parent(), global_position, glow_color, 6)
-		QuinVFX.spawn_ring_burst(get_parent(), Vector3(global_position.x, 0.1, 0.0), glow_color, 1.1, 0.24)
+	if is_rain_sword and global_position.y >= ground_y:
+		QuinVFX.spawn_hit_sparks(get_parent(), global_position, glow_color, 7)
+		QuinVFX.spawn_ring_burst(get_parent(), Vector2(global_position.x, ground_y), glow_color, 1.35, 0.24)
 		queue_free()
 		return
 
@@ -92,7 +101,7 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 
 
-func _on_body_entered(body: Node3D) -> void:
+func _on_body_entered(body: Node2D) -> void:
 	if not body.is_in_group("enemies"):
 		return
 	var bid := body.get_instance_id()

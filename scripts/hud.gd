@@ -80,9 +80,18 @@ func _build_top_bars() -> void:
 
 	var hint := Label.new()
 	hint.text = "PC: A/D di chuyển • Space nhảy x2 • Shift dash • J chém • Q/E/R/F 4 chiêu"
+	hint.anchor_left = 0.5
+	hint.anchor_right = 0.5
+	hint.anchor_top = 1.0
+	hint.anchor_bottom = 1.0
+	hint.offset_left = -280
+	hint.offset_right = 280
+	hint.offset_top = -28
+	hint.offset_bottom = -6
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 12)
-	hint.add_theme_color_override("font_color", Color(0.75, 0.85, 0.92, 0.78))
-	box.add_child(hint)
+	hint.add_theme_color_override("font_color", Color(0.75, 0.88, 0.96, 0.72))
+	add_child(hint)
 
 
 func _build_combo_and_wave() -> void:
