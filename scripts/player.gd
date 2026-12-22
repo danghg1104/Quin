@@ -8,6 +8,8 @@ signal skill_cooldown_updated(index: int, remaining: float, total: float)
 signal camera_shake_requested(strength: float, duration: float)
 signal hitstop_requested(duration: float)
 signal spirit_ring_changed(count: int, tier_label: String)
+signal screen_flash_requested(color: Color, alpha: float, duration: float)
+signal sky_darken_requested(duration: float)
 signal player_died
 
 const GRAVITY: float = 1780.0
@@ -357,99 +359,117 @@ func _try_skill(index: int) -> void:
 
 
 func _skill_kiem_khi() -> void:
-	# Skill 1 (Phàm Nhân Tu Tiên): Thanh Trúc Kiếm Khí — emerald jade sword wave
+	# Skill 1 (Phàm Nhân Tu Tiên): Thanh Trúc Kiếm Khí — massive jade crescent + comet sword wave + bamboo ring
 	_attack_lock_timer = 0.2
 	_sword_target_angle = 0.0
 	var emerald := Color(0.22, 0.96, 0.68)
 	var dmg := int(30 * (1.0 + (spirit_rings - 1) * 0.12))
-	QuinVFX.spawn_slash_arc(get_parent(), global_position + Vector2(facing * 46.0, -46.0), facing, emerald, 108.0, 0.0, 0.2)
+	QuinVFX.spawn_magic_circle(get_parent(), global_position + Vector2(facing * 24.0, -48.0), emerald, 78.0, 0.95, 0.46, 4.5)
+	QuinVFX.spawn_slash_arc(get_parent(), global_position + Vector2(facing * 46.0, -46.0), facing, emerald, 118.0, 0.0, 0.22)
+	QuinVFX.spawn_slash_arc(get_parent(), global_position + Vector2(facing * 62.0, -46.0), facing, Color(0.75, 1.0, 0.9), 86.0, -10.0, 0.18)
 	var proj := QuinProjectile.new()
 	get_parent().add_child(proj)
 	proj.setup(
-		global_position + Vector2(facing * 52.0, -48.0),
-		Vector2(facing * 920.0, 0.0),
+		global_position + Vector2(facing * 56.0, -48.0),
+		Vector2(facing * 980.0, 0.0),
 		dmg,
-		Vector2(280.0, -110.0),
+		Vector2(290.0, -110.0),
 		emerald,
-		Vector2(1.45, 1.6),
+		Vector2(1.6, 1.75),
 		true,
 		1.3
 	)
-	emit_signal("camera_shake_requested", 6.0, 0.1)
+	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(facing * 52.0, -48.0), emerald, 2.2, 0.25)
+	emit_signal("camera_shake_requested", 7.0, 0.12)
+	emit_signal("screen_flash_requested", emerald, 0.12, 0.14)
 
 
 func _skill_phi_kiem() -> void:
-	# Skill 2 (Tiên Nghịch): Cổ Thần Phi Kiếm — 3 crimson-silver lightning spirit swords
+	# Skill 2 (Tiên Nghịch): Cổ Thần Phi Kiếm — crimson-silver lightning formation + 3 thunder swords!
 	_attack_lock_timer = 0.18
 	_sword_target_angle = -0.9
-	var crimson := Color(1.0, 0.32, 0.42)
+	var crimson := Color(1.0, 0.28, 0.38)
 	var dmg := int(22 * (1.0 + (spirit_rings - 1) * 0.12))
-	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -52), crimson, 2.1, 0.28)
+	QuinVFX.spawn_magic_circle(get_parent(), global_position + Vector2(-facing * 18.0, -56.0), crimson, 96.0, 0.95, 0.62, -5.0)
+	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -52), crimson, 2.6, 0.3)
+	emit_signal("screen_flash_requested", crimson, 0.16, 0.18)
 	for i in 3:
 		var delay := i * 0.085
-		var y_off := -30.0 - i * 26.0
+		var y_off := -28.0 - i * 30.0
 		var col := crimson if i != 1 else Color(0.92, 0.96, 1.0)
 		get_tree().create_timer(delay).timeout.connect(func() -> void:
 			if not is_instance_valid(self):
 				return
+			var start_p := global_position + Vector2(facing * 36.0, y_off)
+			QuinVFX.spawn_lightning_bolt(get_parent(), global_position + Vector2(-facing * 18.0, -56.0), start_p + Vector2(facing * 120.0, 0.0), col, 8, 22.0, 0.22)
 			var proj := QuinProjectile.new()
 			get_parent().add_child(proj)
 			proj.setup(
-				global_position + Vector2(facing * 32.0, y_off),
-				Vector2(facing * 1080.0, 0.0),
+				start_p,
+				Vector2(facing * 1160.0, 0.0),
 				dmg,
-				Vector2(220.0, -90.0),
+				Vector2(240.0, -90.0),
 				col,
-				Vector2(1.15, 1.0),
+				Vector2(1.25, 1.15),
 				true,
 				1.25
 			)
 		)
-	emit_signal("camera_shake_requested", 8.0, 0.14)
+	emit_signal("camera_shake_requested", 10.0, 0.16)
 
 
 func _skill_pha_khong() -> void:
-	# Skill 3 (Đấu La Đại Lục): Hồn Kỹ Phá Không — rising spirit-ring launcher for air combos!
+	# Skill 3 (Đấu La Đại Lục): Hồn Kỹ Phá Không — soaring Spirit Ring beam + formation + double slash launcher!
 	_attack_lock_timer = 0.26
 	_sword_target_angle = -1.45
-	velocity.y = -580.0
-	velocity.x = facing * 300.0
+	velocity.y = -590.0
+	velocity.x = facing * 310.0
 	var ring_col: Color = SPIRIT_RING_COLORS[mini(spirit_rings - 1, SPIRIT_RING_COLORS.size() - 1)]
 	var dmg := int(38 * (1.0 + (spirit_rings - 1) * 0.12))
-	QuinVFX.spawn_slash_arc(get_parent(), global_position + Vector2(facing * 42.0, -64.0), facing, ring_col, 128.0, -62.0, 0.25)
-	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -18), ring_col, 2.8, 0.32)
-	_melee_hit_enemies(Vector2(facing * 58.0, -64.0), 162.0, dmg, Vector2(140.0, -560.0), ring_col)
-	emit_signal("camera_shake_requested", 12.0, 0.18)
-	emit_signal("hitstop_requested", 0.05)
+	QuinVFX.spawn_magic_circle(get_parent(), Vector2(global_position.x, GROUND_Y - 6.0), ring_col, 155.0, 0.28, 0.85, 3.2)
+	QuinVFX.spawn_pillar_beam(get_parent(), Vector2(global_position.x + facing * 36.0, GROUND_Y), ring_col, 110.0, 680.0, 0.34)
+	QuinVFX.spawn_slash_arc(get_parent(), global_position + Vector2(facing * 42.0, -64.0), facing, ring_col, 142.0, -62.0, 0.28)
+	QuinVFX.spawn_slash_arc(get_parent(), global_position + Vector2(facing * 42.0, -64.0), facing, Color.WHITE, 108.0, -52.0, 0.2)
+	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -18), ring_col, 3.4, 0.34)
+	_melee_hit_enemies(Vector2(facing * 58.0, -64.0), 175.0, dmg, Vector2(140.0, -570.0), ring_col)
+	emit_signal("camera_shake_requested", 14.0, 0.22)
+	emit_signal("hitstop_requested", 0.055)
+	emit_signal("screen_flash_requested", ring_col, 0.22, 0.22)
 
 
 func _skill_van_kiem_quy_tong() -> void:
-	# Skill 4 (Luyện Khí 10 Vạn Năm): Vạn Kiếm Quy Tông — golden/white immortal sword rain!
+	# Skill 4 (Luyện Khí 10 Vạn Năm): Vạn Kiếm Quy Tông — sky-darkening ultimate golden sword rain!
 	_attack_lock_timer = 0.34
-	_invuln_timer = 0.85
+	_invuln_timer = 0.95
 	_sword_target_angle = -1.55
-	var dmg := int(32 * (1.0 + (spirit_rings - 1) * 0.12))
-	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -52), Color(1.0, 0.86, 0.32), 4.8, 0.45)
-	emit_signal("camera_shake_requested", 16.0, 0.35)
-	emit_signal("hitstop_requested", 0.065)
+	var gold := Color(1.0, 0.86, 0.3)
+	var dmg := int(34 * (1.0 + (spirit_rings - 1) * 0.12))
+	emit_signal("sky_darken_requested", 1.35)
+	emit_signal("screen_flash_requested", gold, 0.3, 0.28)
+	QuinVFX.spawn_magic_circle(get_parent(), Vector2(global_position.x, GROUND_Y - 6.0), gold, 240.0, 0.26, 1.35, 2.2)
+	QuinVFX.spawn_magic_circle(get_parent(), Vector2(global_position.x, 90.0), gold, 210.0, 0.22, 1.25, -2.8)
+	QuinVFX.spawn_pillar_beam(get_parent(), Vector2(global_position.x, GROUND_Y), gold, 130.0, 740.0, 0.42)
+	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -52), gold, 5.4, 0.48)
+	emit_signal("camera_shake_requested", 18.0, 0.4)
+	emit_signal("hitstop_requested", 0.07)
 
 	var center_x := global_position.x
-	for i in 12:
-		var delay := i * 0.055
-		var x_pos := center_x + randf_range(-340.0, 340.0)
-		var color := Color(1.0, 0.86, 0.32) if i % 2 == 0 else Color(0.92, 0.98, 1.0)
+	for i in 16:
+		var delay := i * 0.048
+		var x_pos := center_x + randf_range(-380.0, 380.0)
+		var color := gold if i % 2 == 0 else Color(0.95, 0.98, 1.0)
 		get_tree().create_timer(delay).timeout.connect(func() -> void:
 			if not is_instance_valid(self):
 				return
 			var proj := QuinProjectile.new()
 			get_parent().add_child(proj)
 			proj.setup(
-				Vector2(x_pos, -40.0 - randf_range(0.0, 100.0)),
-				Vector2(facing * 90.0, 1180.0),
+				Vector2(x_pos, -40.0 - randf_range(0.0, 120.0)),
+				Vector2(facing * 90.0, 1280.0),
 				dmg,
-				Vector2(130.0, -280.0),
+				Vector2(140.0, -300.0),
 				color,
-				Vector2(1.3, 1.25),
+				Vector2(1.45, 1.35),
 				true,
 				1.2,
 				true,
