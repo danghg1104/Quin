@@ -40,12 +40,14 @@ const SPIRIT_RING_LABELS: Array[String] = [
 	"Bách Vạn Niên (Vàng Kim)",
 ]
 
-var max_hp: int = 120
-var hp: int = 120
+var max_hp: int = 240
+var hp: int = 240
 var max_qi: float = 100.0
 var qi: float = 100.0
 var facing: float = 1.0
 var spirit_rings: int = 1
+var is_guarding: bool = false
+var can_act: bool = true
 
 var _jumps_left: int = 2
 var _is_dashing: bool = false
