@@ -7,6 +7,7 @@ signal combo_changed(combo: int)
 signal skill_cooldown_updated(index: int, remaining: float, total: float)
 signal camera_shake_requested(strength: float, duration: float)
 signal hitstop_requested(duration: float)
+signal spirit_ring_changed(count: int, tier_label: String)
 signal player_died
 
 const GRAVITY: float = 1780.0
@@ -22,12 +23,27 @@ const GROUND_Y: float = 560.0
 
 const SKILL_COOLDOWNS: Array[float] = [2.2, 4.5, 5.0, 10.0]
 const SKILL_QI_COST: Array[float] = [15.0, 25.0, 25.0, 45.0]
+const SPIRIT_RING_COLORS: Array[Color] = [
+	Color(1.0, 0.9, 0.25),   # 100 năm - Vàng (Bách Niên)
+	Color(0.72, 0.32, 1.0),  # 1.000 năm - Tím (Thiên Niên)
+	Color(0.16, 0.18, 0.26), # 10.000 năm - Đen (Vạn Niên)
+	Color(1.0, 0.18, 0.24),  # 100.000 năm - Đỏ (Thập Vạn Niên)
+	Color(1.0, 0.78, 0.18),  # 1.000.000 năm - Vàng Kim (Bách Vạn Niên)
+]
+const SPIRIT_RING_LABELS: Array[String] = [
+	"Bách Niên (Vàng)",
+	"Thiên Niên (Tím)",
+	"Vạn Niên (Đen)",
+	"Thập Vạn Niên (Đỏ)",
+	"Bách Vạn Niên (Vàng Kim)",
+]
 
 var max_hp: int = 120
 var hp: int = 120
 var max_qi: float = 100.0
 var qi: float = 100.0
 var facing: float = 1.0
+var spirit_rings: int = 1
 
 var _jumps_left: int = 2
 var _is_dashing: bool = false
@@ -143,21 +159,39 @@ func _draw() -> void:
 	draw_circle(Vector2(0, 6), 28.0, Color(0.0, 0.0, 0.0, 0.45))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# Flowing glowing scarf (in local coords)
+	# Douluo Dalu Spirit Rings (Hồn Hoàn) orbiting around Quin
+	for r_idx in spirit_rings:
+		var r_col: Color = SPIRIT_RING_COLORS[r_idx]
+		var r_radius := 52.0 + r_idx * 17.0
+		var r_pulse := sin(_anim_t * 2.8 + r_idx * 0.9) * 3.5
+		draw_set_transform(Vector2(0, -40 + bob + r_pulse * 0.4), _anim_t * 0.18 * (1 if r_idx % 2 == 0 else -1), Vector2(1.0, 0.34))
+		draw_arc(Vector2.ZERO, r_radius, 0.0, TAU, 48, Color(r_col.r, r_col.g, r_col.b, 0.92), 5.5 if r_idx == 4 else 4.2, true)
+		if r_idx == 2:
+			# Black 10,000-year ring gets a crisp violet-white outer sheen so it pops against dark sky
+			draw_arc(Vector2.ZERO, r_radius + 3.0, 0.0, TAU, 48, Color(0.68, 0.45, 1.0, 0.65), 1.8, true)
+		else:
+			draw_arc(Vector2.ZERO, r_radius - 2.0, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.45), 1.5, true)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# Flowing glowing scarf & silver-white hair ribbon (Tiên Nghịch vibe)
 	if _scarf_pts.size() >= 2:
 		var local_scarf := PackedVector2Array()
-		for p in _scarf_pts:
-			local_scarf.append(to_local(p))
+		var hair_ribbon := PackedVector2Array()
+		for i in _scarf_pts.size():
+			var lp := to_local(_scarf_pts[i])
+			local_scarf.append(lp)
+			hair_ribbon.append(lp + Vector2(0, -14.0 + sin(_anim_t * 7.0 + i) * 2.5))
+		draw_polyline(hair_ribbon, Color(0.92, 0.96, 1.0, 0.85), 4.5, true)
 		draw_polyline(local_scarf, Color(0.18, 0.86, 0.96, 0.88), 7.5, true)
 		draw_polyline(local_scarf, Color(0.75, 1.0, 1.0, 0.6), 2.5, true)
 
-	# Orbiting halo of 3 tiny spiritual swords behind back
+	# Orbiting halo of 3 tiny emerald bamboo spirit swords (Phàm Nhân Tu Tiên vibe)
 	var halo_center := Vector2(-f * 16.0, -56.0 + bob)
 	for i in 3:
 		var ang := _anim_t * 1.9 + i * TAU / 3.0
 		var sp := halo_center + Vector2(cos(ang) * 34.0, sin(ang) * 22.0)
 		draw_set_transform(sp, ang + PI * 0.5, Vector2.ONE)
-		draw_rect(Rect2(-2.2, -16, 4.4, 32), Color(0.28, 0.96, 1.0, 0.9), true)
+		draw_rect(Rect2(-2.2, -16, 4.4, 32), Color(0.22, 0.96, 0.68, 0.92), true)
 		draw_rect(Rect2(-1.0, -14, 2.0, 26), Color.WHITE, true)
 		draw_rect(Rect2(-5.5, 8, 11.0, 3.0), Color(1.0, 0.85, 0.32), true)
 	draw_set_transform(Vector2(0, bob), lean, Vector2.ONE)
@@ -323,18 +357,20 @@ func _try_skill(index: int) -> void:
 
 
 func _skill_kiem_khi() -> void:
-	# Skill 1: Kiếm Khí — piercing cyan horizontal sword wave
+	# Skill 1 (Phàm Nhân Tu Tiên): Thanh Trúc Kiếm Khí — emerald jade sword wave
 	_attack_lock_timer = 0.2
 	_sword_target_angle = 0.0
-	QuinVFX.spawn_slash_arc(get_parent(), global_position + Vector2(facing * 46.0, -46.0), facing, Color(0.2, 0.96, 1.0), 108.0, 0.0, 0.2)
+	var emerald := Color(0.22, 0.96, 0.68)
+	var dmg := int(30 * (1.0 + (spirit_rings - 1) * 0.12))
+	QuinVFX.spawn_slash_arc(get_parent(), global_position + Vector2(facing * 46.0, -46.0), facing, emerald, 108.0, 0.0, 0.2)
 	var proj := QuinProjectile.new()
 	get_parent().add_child(proj)
 	proj.setup(
 		global_position + Vector2(facing * 52.0, -48.0),
 		Vector2(facing * 920.0, 0.0),
-		30,
+		dmg,
 		Vector2(280.0, -110.0),
-		Color(0.2, 0.96, 1.0),
+		emerald,
 		Vector2(1.45, 1.6),
 		true,
 		1.3
@@ -343,13 +379,16 @@ func _skill_kiem_khi() -> void:
 
 
 func _skill_phi_kiem() -> void:
-	# Skill 2: Phi Kiếm — 3 flying spirit swords in a staggered volley
+	# Skill 2 (Tiên Nghịch): Cổ Thần Phi Kiếm — 3 crimson-silver lightning spirit swords
 	_attack_lock_timer = 0.18
 	_sword_target_angle = -0.9
-	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -52), Color(0.45, 1.0, 0.85), 2.1, 0.28)
+	var crimson := Color(1.0, 0.32, 0.42)
+	var dmg := int(22 * (1.0 + (spirit_rings - 1) * 0.12))
+	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -52), crimson, 2.1, 0.28)
 	for i in 3:
 		var delay := i * 0.085
 		var y_off := -30.0 - i * 26.0
+		var col := crimson if i != 1 else Color(0.92, 0.96, 1.0)
 		get_tree().create_timer(delay).timeout.connect(func() -> void:
 			if not is_instance_valid(self):
 				return
@@ -358,9 +397,9 @@ func _skill_phi_kiem() -> void:
 			proj.setup(
 				global_position + Vector2(facing * 32.0, y_off),
 				Vector2(facing * 1080.0, 0.0),
-				22,
+				dmg,
 				Vector2(220.0, -90.0),
-				Color(0.55, 1.0, 0.84),
+				col,
 				Vector2(1.15, 1.0),
 				true,
 				1.25
@@ -370,24 +409,27 @@ func _skill_phi_kiem() -> void:
 
 
 func _skill_pha_khong() -> void:
-	# Skill 3: Phá Không Trảm — rising crescent launcher for air combos!
+	# Skill 3 (Đấu La Đại Lục): Hồn Kỹ Phá Không — rising spirit-ring launcher for air combos!
 	_attack_lock_timer = 0.26
 	_sword_target_angle = -1.45
 	velocity.y = -580.0
 	velocity.x = facing * 300.0
-	QuinVFX.spawn_slash_arc(get_parent(), global_position + Vector2(facing * 42.0, -64.0), facing, Color(0.86, 0.45, 1.0), 124.0, -62.0, 0.25)
-	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -18), Color(0.86, 0.45, 1.0), 2.5, 0.3)
-	_melee_hit_enemies(Vector2(facing * 58.0, -64.0), 158.0, 38, Vector2(140.0, -560.0), Color(0.88, 0.48, 1.0))
+	var ring_col: Color = SPIRIT_RING_COLORS[mini(spirit_rings - 1, SPIRIT_RING_COLORS.size() - 1)]
+	var dmg := int(38 * (1.0 + (spirit_rings - 1) * 0.12))
+	QuinVFX.spawn_slash_arc(get_parent(), global_position + Vector2(facing * 42.0, -64.0), facing, ring_col, 128.0, -62.0, 0.25)
+	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -18), ring_col, 2.8, 0.32)
+	_melee_hit_enemies(Vector2(facing * 58.0, -64.0), 162.0, dmg, Vector2(140.0, -560.0), ring_col)
 	emit_signal("camera_shake_requested", 12.0, 0.18)
 	emit_signal("hitstop_requested", 0.05)
 
 
 func _skill_van_kiem_quy_tong() -> void:
-	# Skill 4: Vạn Kiếm Quy Tông — Ultimate golden & cyan sword rain!
+	# Skill 4 (Luyện Khí 10 Vạn Năm): Vạn Kiếm Quy Tông — golden/white immortal sword rain!
 	_attack_lock_timer = 0.34
 	_invuln_timer = 0.85
 	_sword_target_angle = -1.55
-	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -52), Color(1.0, 0.85, 0.3), 4.6, 0.45)
+	var dmg := int(32 * (1.0 + (spirit_rings - 1) * 0.12))
+	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -52), Color(1.0, 0.86, 0.32), 4.8, 0.45)
 	emit_signal("camera_shake_requested", 16.0, 0.35)
 	emit_signal("hitstop_requested", 0.065)
 
@@ -395,7 +437,7 @@ func _skill_van_kiem_quy_tong() -> void:
 	for i in 12:
 		var delay := i * 0.055
 		var x_pos := center_x + randf_range(-340.0, 340.0)
-		var color := Color(1.0, 0.86, 0.32) if i % 2 == 0 else Color(0.28, 0.96, 1.0)
+		var color := Color(1.0, 0.86, 0.32) if i % 2 == 0 else Color(0.92, 0.98, 1.0)
 		get_tree().create_timer(delay).timeout.connect(func() -> void:
 			if not is_instance_valid(self):
 				return
@@ -404,7 +446,7 @@ func _skill_van_kiem_quy_tong() -> void:
 			proj.setup(
 				Vector2(x_pos, -40.0 - randf_range(0.0, 100.0)),
 				Vector2(facing * 90.0, 1180.0),
-				32,
+				dmg,
 				Vector2(130.0, -280.0),
 				color,
 				Vector2(1.3, 1.25),
@@ -414,6 +456,21 @@ func _skill_van_kiem_quy_tong() -> void:
 				GROUND_Y
 			)
 		)
+
+
+func get_spirit_ring_label() -> String:
+	return SPIRIT_RING_LABELS[clampi(spirit_rings - 1, 0, SPIRIT_RING_LABELS.size() - 1)]
+
+
+func unlock_next_spirit_ring() -> void:
+	if spirit_rings >= SPIRIT_RING_COLORS.size():
+		return
+	spirit_rings += 1
+	var col: Color = SPIRIT_RING_COLORS[spirit_rings - 1]
+	QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(0, -48), col, 4.2, 0.5)
+	QuinVFX.spawn_hit_sparks(get_parent(), global_position + Vector2(0, -48), col, 14)
+	emit_signal("camera_shake_requested", 12.0, 0.22)
+	emit_signal("spirit_ring_changed", spirit_rings, get_spirit_ring_label())
 
 
 func _melee_hit_enemies(offset: Vector2, radius: float, dmg: int, kb: Vector2, color: Color) -> int:

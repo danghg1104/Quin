@@ -10,14 +10,15 @@ var _hp_label: Label
 var _qi_label: Label
 var _combo_label: Label
 var _wave_label: Label
+var _ring_label: Label
 var _game_over_panel: PanelContainer
 var _skill_buttons: Array[Button] = []
-var _skill_base_names: Array[String] = ["Q\nKiếm Khí", "E\nPhi Kiếm", "R\nPhá Không", "F\nVạn Kiếm"]
+var _skill_base_names: Array[String] = ["Q\nThanh Trúc", "E\nTiên Nghịch", "R\nHồn Kỹ", "F\nVạn Kiếm"]
 var _skill_colors: Array[Color] = [
-	Color(0.18, 0.72, 0.85, 0.72),
-	Color(0.28, 0.82, 0.68, 0.72),
-	Color(0.65, 0.35, 0.88, 0.72),
-	Color(0.9, 0.68, 0.2, 0.78),
+	Color(0.14, 0.72, 0.54, 0.76), # Phàm Nhân Tu Tiên - Thanh Trúc
+	Color(0.84, 0.24, 0.34, 0.76), # Tiên Nghịch - Đỏ/Bạc
+	Color(0.66, 0.32, 0.92, 0.76), # Đấu La Đại Lục - Hồn Kỹ
+	Color(0.92, 0.72, 0.2, 0.8),   # Luyện Khí 10 Vạn Năm - Vàng Kim
 ]
 
 
@@ -107,13 +108,25 @@ func _build_combo_and_wave() -> void:
 	_wave_label.add_theme_color_override("font_color", Color(0.95, 0.84, 0.45))
 	add_child(_wave_label)
 
+	_ring_label = Label.new()
+	_ring_label.text = "Hồn Hoàn 1/5 • Bách Niên (Vàng)"
+	_ring_label.anchor_left = 1.0
+	_ring_label.anchor_right = 1.0
+	_ring_label.offset_left = -360
+	_ring_label.offset_right = -24
+	_ring_label.offset_top = 48
+	_ring_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_ring_label.add_theme_font_size_override("font_size", 14)
+	_ring_label.add_theme_color_override("font_color", Color(0.96, 0.9, 0.55))
+	add_child(_ring_label)
+
 	_combo_label = Label.new()
 	_combo_label.text = ""
 	_combo_label.anchor_left = 1.0
 	_combo_label.anchor_right = 1.0
 	_combo_label.offset_left = -280
 	_combo_label.offset_right = -24
-	_combo_label.offset_top = 62
+	_combo_label.offset_top = 74
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_combo_label.add_theme_font_size_override("font_size", 32)
 	_combo_label.add_theme_color_override("font_color", Color(0.35, 0.98, 1.0))
@@ -234,6 +247,11 @@ func update_combo(combo: int) -> void:
 
 func update_wave(wave: int, kills: int) -> void:
 	_wave_label.text = "Đợt %d • Đã trảm: %d" % [wave, kills]
+
+
+func update_spirit_rings(count: int, tier_label: String) -> void:
+	if _ring_label != null:
+		_ring_label.text = "Hồn Hoàn %d/5 • %s" % [count, tier_label]
 
 
 func update_skill_cd(index: int, remaining: float, _total: float) -> void:

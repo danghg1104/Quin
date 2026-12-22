@@ -18,6 +18,7 @@ var _embers: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	Engine.max_fps = 30
 	_build_ground()
 	_init_embers()
 	_build_player_and_camera()
@@ -72,9 +73,11 @@ func _build_hud() -> void:
 	_player.combo_changed.connect(_hud.update_combo)
 	_player.skill_cooldown_updated.connect(_hud.update_skill_cd)
 	_player.player_died.connect(_hud.show_game_over)
+	_player.spirit_ring_changed.connect(_hud.update_spirit_rings)
 	_hud.restart_requested.connect(func() -> void: get_tree().reload_current_scene())
 	_hud.update_stats(_player.hp, _player.max_hp, _player.qi, _player.max_qi)
 	_hud.update_wave(_wave, _kills)
+	_hud.update_spirit_rings(_player.spirit_rings, _player.get_spirit_ring_label())
 
 
 func _spawn_wave(wave_num: int) -> void:
@@ -96,6 +99,7 @@ func _on_enemy_died(_enemy: QuinEnemy) -> void:
 	if _enemies_alive == 0:
 		_wave += 1
 		_player.heal(18)
+		_player.unlock_next_spirit_ring()
 		_hud.update_wave(_wave, _kills)
 		get_tree().create_timer(1.25).timeout.connect(func() -> void:
 			if is_instance_valid(self):

@@ -13,6 +13,7 @@ config_version=5
 config/name="Quin"
 config/description="2D Shadow Knight x Xianxia sword-cultivation action game (PC & Android) built with Godot 4.8"
 run/main_scene="res://scenes/main.tscn"
+run/max_fps=30
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]
