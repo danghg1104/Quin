@@ -91,7 +91,13 @@ func _physics_process(delta: float) -> void:
 	_anim_t += delta
 	_update_timers(delta)
 
-	if hp <= 0:
+	if hp <= 0 or not can_act:
+		is_guarding = false
+		if not is_on_floor():
+			velocity.y += GRAVITY * delta
+		velocity.x = move_toward(velocity.x, 0.0, 2400.0 * delta)
+		move_and_slide()
+		_update_scarf(delta)
 		queue_redraw()
 		return
 
@@ -99,6 +105,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y += GRAVITY * delta
 	elif is_on_floor():
 		_jumps_left = 2
+
+	is_guarding = Input.is_action_pressed("guard") and is_on_floor() and not _is_dashing and _attack_lock_timer <= 0.0
 
 	var move_dir := Input.get_axis("move_left", "move_right")
 	if _is_dashing:
@@ -108,27 +116,32 @@ func _physics_process(delta: float) -> void:
 		if _afterimage_timer <= 0.0:
 			_afterimage_timer = 0.038
 			QuinVFX.spawn_afterimage(get_parent(), global_position, facing, Color(0.28, 0.94, 1.0))
+	elif is_guarding:
+		velocity.x = move_toward(velocity.x, 0.0, 3200.0 * delta)
+		if move_dir != 0.0:
+			facing = 1.0 if move_dir > 0.0 else -1.0
 	else:
 		if move_dir != 0.0:
 			facing = 1.0 if move_dir > 0.0 else -1.0
 		var speed_mult := 0.55 if _attack_lock_timer > 0.0 else 1.0
 		velocity.x = move_toward(velocity.x, move_dir * MOVE_SPEED * speed_mult, 2900.0 * delta)
 
-	if Input.is_action_just_pressed("jump") and not _is_dashing:
-		_do_jump()
-	if Input.is_action_just_pressed("dash") and _dash_cd <= 0.0 and not _is_dashing:
-		_do_dash()
-	if Input.is_action_just_pressed("attack") and _attack_lock_timer <= 0.0:
-		_do_normal_attack()
+	if not is_guarding:
+		if Input.is_action_just_pressed("jump") and not _is_dashing:
+			_do_jump()
+		if Input.is_action_just_pressed("dash") and _dash_cd <= 0.0 and not _is_dashing:
+			_do_dash()
+		if Input.is_action_just_pressed("attack") and _attack_lock_timer <= 0.0:
+			_do_normal_attack()
 
-	if Input.is_action_just_pressed("skill_1"):
-		_try_skill(0)
-	elif Input.is_action_just_pressed("skill_2"):
-		_try_skill(1)
-	elif Input.is_action_just_pressed("skill_3"):
-		_try_skill(2)
-	elif Input.is_action_just_pressed("skill_4"):
-		_try_skill(3)
+		if Input.is_action_just_pressed("skill_1"):
+			_try_skill(0)
+		elif Input.is_action_just_pressed("skill_2"):
+			_try_skill(1)
+		elif Input.is_action_just_pressed("skill_3"):
+			_try_skill(2)
+		elif Input.is_action_just_pressed("skill_4"):
+			_try_skill(3)
 
 	move_and_slide()
 	global_position.x = clampf(global_position.x, WORLD_MIN_X, WORLD_MAX_X)
@@ -254,6 +267,11 @@ func _draw() -> void:
 	draw_colored_polygon(blade, Color(0.28, 0.96, 1.0))
 	draw_line(Vector2(12, 0), Vector2(72, 0), Color.WHITE, 2.5, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# Glowing Spirit Shield dome when guarding (S / Down)
+	if is_guarding:
+		draw_arc(Vector2(8 * f, -44), 54.0, -PI * 0.65 if f > 0 else PI * 0.35, PI * 0.65 if f > 0 else PI * 1.65, 28, Color(0.28, 0.96, 1.0, 0.9), 5.0, true)
+		draw_arc(Vector2(8 * f, -44), 48.0, -PI * 0.6 if f > 0 else PI * 0.4, PI * 0.6 if f > 0 else PI * 1.6, 24, Color(1.0, 0.95, 0.65, 0.65), 2.5, true)
 
 
 func _update_timers(delta: float) -> void:
@@ -523,16 +541,52 @@ func _register_combo_hit(amount: int) -> void:
 func take_damage(amount: int, knockback_x: float) -> void:
 	if _invuln_timer > 0.0 or hp <= 0:
 		return
+	if is_guarding:
+		var blocked_dmg := maxi(1, int(amount * 0.2))
+		hp = maxi(0, hp - blocked_dmg)
+		qi = minf(max_qi, qi + 5.0)
+		velocity.x = knockback_x * 160.0
+		_invuln_timer = 0.22
+		emit_signal("stats_changed", hp, max_hp, qi, max_qi)
+		emit_signal("camera_shake_requested", 5.0, 0.09)
+		QuinVFX.spawn_ring_burst(get_parent(), global_position + Vector2(facing * 28.0, -48.0), Color(0.32, 0.98, 1.0), 1.6, 0.2)
+		QuinVFX.spawn_damage_number(get_parent(), global_position + Vector2(0, -96), blocked_dmg, Color(0.6, 0.95, 1.0))
+		if hp <= 0:
+			emit_signal("player_died")
+		return
 	hp = maxi(0, hp - amount)
-	_invuln_timer = 0.55
-	velocity.x = knockback_x * 320.0
-	velocity.y = -260.0
+	_invuln_timer = 0.42
+	velocity.x = knockback_x * 300.0
+	velocity.y = -240.0
 	emit_signal("stats_changed", hp, max_hp, qi, max_qi)
-	emit_signal("camera_shake_requested", 11.0, 0.16)
+	emit_signal("camera_shake_requested", 10.0, 0.15)
 	QuinVFX.spawn_hit_sparks(get_parent(), global_position + Vector2(0, -48), Color(1.0, 0.3, 0.35), 10)
 	QuinVFX.spawn_damage_number(get_parent(), global_position + Vector2(0, -96), amount, Color(1.0, 0.35, 0.35))
 	if hp <= 0:
 		emit_signal("player_died")
+
+
+func reset_for_round(spawn_pos: Vector2, face_dir: float) -> void:
+	global_position = spawn_pos
+	velocity = Vector2.ZERO
+	facing = face_dir
+	hp = max_hp
+	qi = max_qi
+	is_guarding = false
+	_is_dashing = false
+	_invuln_timer = 0.2
+	_attack_combo_step = 0
+	_attack_lock_timer = 0.0
+	_combo_count = 0
+	for i in 4:
+		_skill_cd[i] = 0.0
+		emit_signal("skill_cooldown_updated", i, 0.0, SKILL_COOLDOWNS[i])
+	_scarf_pts.clear()
+	for i in 7:
+		_scarf_pts.append(global_position + Vector2(-facing * i * 12, -52))
+	emit_signal("stats_changed", hp, max_hp, qi, max_qi)
+	emit_signal("combo_changed", 0)
+	queue_redraw()
 
 
 func heal(amount: int) -> void:

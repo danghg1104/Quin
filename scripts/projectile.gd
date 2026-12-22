@@ -10,6 +10,8 @@ var pierce: bool = true
 var glow_color: Color = Color(0.28, 0.96, 1.0)
 var is_rain_sword: bool = false
 var ground_y: float = 560.0
+var target_group: String = "enemies"
+var owner_node: Node = null
 var _hit_ids: Dictionary = {}
 var _elapsed: float = 0.0
 var _trail: Line2D
@@ -27,7 +29,9 @@ func setup(
 	can_pierce: bool = true,
 	life: float = 1.4,
 	rain_mode: bool = false,
-	floor_y: float = 560.0
+	floor_y: float = 560.0,
+	tgt_group: String = "enemies",
+	src_owner: Node = null
 ) -> void:
 	global_position = start_pos
 	velocity = vel
@@ -38,13 +42,15 @@ func setup(
 	lifetime = life
 	is_rain_sword = rain_mode
 	ground_y = floor_y
+	target_group = tgt_group
+	owner_node = src_owner
 	scale = sword_scale
 	rotation = vel.angle()
 
 
 func _ready() -> void:
 	collision_layer = 4
-	collision_mask = 2
+	collision_mask = 3
 	z_index = 12
 	material = QuinVFX.get_additive_material()
 	body_entered.connect(_on_body_entered)
@@ -151,7 +157,7 @@ func _cleanup() -> void:
 
 
 func _on_body_entered(body: Node2D) -> void:
-	if not body.is_in_group("enemies"):
+	if not body.is_in_group(target_group):
 		return
 	var bid := body.get_instance_id()
 	if _hit_ids.has(bid):
@@ -159,6 +165,11 @@ func _on_body_entered(body: Node2D) -> void:
 	_hit_ids[bid] = true
 	if body.has_method("take_damage"):
 		var dir_x := 1.0 if velocity.x >= 0.0 else -1.0
-		body.take_damage(damage, Vector2(knockback.x * dir_x, knockback.y), glow_color)
+		if target_group == "player":
+			body.take_damage(damage, dir_x)
+		else:
+			body.take_damage(damage, Vector2(knockback.x * dir_x, knockback.y), glow_color)
+	if is_instance_valid(owner_node) and owner_node.has_method("register_external_hit"):
+		owner_node.register_external_hit()
 	if not pierce:
 		_cleanup()

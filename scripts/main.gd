@@ -1,15 +1,20 @@
 extends Node2D
-## Main 2D Shadow Knight x Xianxia arena, parallax atmosphere, camera, wave spawner, and HUD wiring.
+## Main 2D 1v1 Xianxia Duel Fighting Game (Shinobi Dual style) arena controller for Quin.
 
 const GROUND_Y: float = 560.0
+const ROUND_TIME: float = 99.0
 
 var _player: QuinPlayer
+var _rival: QuinEnemy
 var _hud: QuinHUD
 var _camera: Camera2D
 
-var _wave: int = 1
-var _kills: int = 0
-var _enemies_alive: int = 0
+var _round_num: int = 1
+var _p1_wins: int = 0
+var _p2_wins: int = 0
+var _round_timer: float = ROUND_TIME
+var _round_active: bool = false
+var _match_over: bool = false
 
 var _shake_strength: float = 0.0
 var _shake_timer: float = 0.0
@@ -23,10 +28,10 @@ func _ready() -> void:
 	Engine.max_fps = 30
 	_build_ground()
 	_init_embers()
-	_build_player_and_camera()
+	_build_fighters_and_camera()
 	_build_hud()
 	_build_fx_overlay()
-	_spawn_wave(_wave)
+	_start_round()
 
 
 func _build_ground() -> void:
@@ -37,16 +42,16 @@ func _build_ground() -> void:
 
 	var col := CollisionShape2D.new()
 	var rect := RectangleShape2D.new()
-	rect.size = Vector2(3200.0, 200.0)
+	rect.size = Vector2(2000.0, 200.0)
 	col.shape = rect
 	col.position = Vector2(0.0, GROUND_Y + 100.0)
 	floor_body.add_child(col)
 
 
 func _init_embers() -> void:
-	for i in 48:
+	for i in 44:
 		_embers.append({
-			"pos": Vector2(randf_range(-1300.0, 1300.0), randf_range(40.0, GROUND_Y)),
+			"pos": Vector2(randf_range(-800.0, 800.0), randf_range(40.0, GROUND_Y)),
 			"speed": randf_range(16.0, 44.0),
 			"size": randf_range(1.6, 3.6),
 			"drift": randf_range(0.0, TAU),
@@ -54,19 +59,31 @@ func _init_embers() -> void:
 		})
 
 
-func _build_player_and_camera() -> void:
+func _build_fighters_and_camera() -> void:
 	_player = QuinPlayer.new()
-	_player.position = Vector2(-140.0, GROUND_Y)
+	_player.position = Vector2(-240.0, GROUND_Y)
 	add_child(_player)
 
+	_rival = QuinEnemy.new()
+	_rival.setup(_player, Vector2(240.0, GROUND_Y), 240, 1)
+	add_child(_rival)
+
 	_camera = Camera2D.new()
-	_camera.position = Vector2(0.0, 360.0)
+	_camera.position = Vector2(0.0, 355.0)
 	_camera.position_smoothing_enabled = true
-	_camera.position_smoothing_speed = 7.0
+	_camera.position_smoothing_speed = 8.0
 	add_child(_camera)
 
 	_player.camera_shake_requested.connect(_on_camera_shake)
 	_player.hitstop_requested.connect(_on_hitstop)
+	_player.screen_flash_requested.connect(_on_screen_flash)
+	_player.sky_darken_requested.connect(_on_sky_darken)
+	_player.player_died.connect(_on_player_ko)
+
+	_rival.camera_shake_requested.connect(_on_camera_shake)
+	_rival.hitstop_requested.connect(_on_hitstop)
+	_rival.screen_flash_requested.connect(_on_screen_flash)
+	_rival.died.connect(_on_rival_ko)
 
 
 func _build_hud() -> void:
@@ -75,14 +92,14 @@ func _build_hud() -> void:
 	_player.stats_changed.connect(_hud.update_stats)
 	_player.combo_changed.connect(_hud.update_combo)
 	_player.skill_cooldown_updated.connect(_hud.update_skill_cd)
-	_player.player_died.connect(_hud.show_game_over)
 	_player.spirit_ring_changed.connect(_hud.update_spirit_rings)
-	_player.screen_flash_requested.connect(_on_screen_flash)
-	_player.sky_darken_requested.connect(_on_sky_darken)
+	_rival.stats_changed.connect(_hud.update_rival_stats)
 	_hud.restart_requested.connect(func() -> void: get_tree().reload_current_scene())
+
 	_hud.update_stats(_player.hp, _player.max_hp, _player.qi, _player.max_qi)
-	_hud.update_wave(_wave, _kills)
+	_hud.update_rival_stats(_rival.hp, _rival.max_hp, _rival.qi, _rival.max_qi)
 	_hud.update_spirit_rings(_player.spirit_rings, _player.get_spirit_ring_label())
+	_hud.update_round_info(_round_num, _p1_wins, _p2_wins)
 
 
 func _build_fx_overlay() -> void:
@@ -96,6 +113,71 @@ func _build_fx_overlay() -> void:
 	fx_layer.add_child(_flash_rect)
 
 
+func _start_round() -> void:
+	_round_active = false
+	_round_timer = ROUND_TIME
+	_player.can_act = false
+	_rival.can_act = false
+	_player.reset_for_round(Vector2(-240.0, GROUND_Y), 1.0)
+	_rival.reset_for_round(Vector2(240.0, GROUND_Y), -1.0, _round_num)
+	_hud.update_round_info(_round_num, _p1_wins, _p2_wins)
+	_hud.update_timer(_round_timer)
+	_hud.show_banner("HIỆP %d" % _round_num, Color(1.0, 0.9, 0.36), 0.75)
+
+	get_tree().create_timer(0.95).timeout.connect(func() -> void:
+		if not is_instance_valid(self) or _match_over:
+			return
+		_hud.show_banner("CHIẾN!", Color(0.35, 0.98, 1.0), 0.5)
+		_player.can_act = true
+		_rival.can_act = true
+		_round_active = true
+	)
+
+
+func _on_rival_ko(_enemy: QuinEnemy) -> void:
+	if not _round_active:
+		return
+	_end_round(true)
+
+
+func _on_player_ko() -> void:
+	if not _round_active:
+		return
+	_end_round(false)
+
+
+func _end_round(p1_won: bool) -> void:
+	_round_active = false
+	_player.can_act = false
+	_rival.can_act = false
+	_on_hitstop(0.18)
+	_on_camera_shake(18.0, 0.38)
+	_on_screen_flash(Color(1.0, 0.9, 0.4) if p1_won else Color(1.0, 0.25, 0.35), 0.28, 0.32)
+
+	if p1_won:
+		_p1_wins += 1
+		_player.unlock_next_spirit_ring()
+	else:
+		_p2_wins += 1
+
+	_hud.update_round_info(_round_num, _p1_wins, _p2_wins)
+	_hud.show_banner("K.O.!", Color(1.0, 0.85, 0.25), 1.1)
+
+	get_tree().create_timer(1.5).timeout.connect(func() -> void:
+		if not is_instance_valid(self):
+			return
+		if _p1_wins >= 2:
+			_match_over = true
+			_hud.show_match_over("QUIN CHIẾN THẮNG!", Color(0.35, 0.98, 1.0))
+		elif _p2_wins >= 2:
+			_match_over = true
+			_hud.show_match_over("HẮC DIỄM THẮNG!", Color(1.0, 0.32, 0.42))
+		else:
+			_round_num += 1
+			_start_round()
+	)
+
+
 func _on_screen_flash(color: Color, alpha: float, duration: float) -> void:
 	if _flash_rect == null:
 		return
@@ -106,33 +188,6 @@ func _on_screen_flash(color: Color, alpha: float, duration: float) -> void:
 
 func _on_sky_darken(duration: float) -> void:
 	_darken_timer = maxf(_darken_timer, duration)
-
-
-func _spawn_wave(wave_num: int) -> void:
-	var count := 2 + mini(wave_num, 5)
-	_enemies_alive = count
-	for i in count:
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var spawn_x := clampf(_player.global_position.x + side * (360.0 + i * 110.0), -1080.0, 1080.0)
-		var enemy := QuinEnemy.new()
-		add_child(enemy)
-		enemy.setup(_player, Vector2(spawn_x, GROUND_Y), 75 + wave_num * 18)
-		enemy.died.connect(_on_enemy_died)
-
-
-func _on_enemy_died(_enemy: QuinEnemy) -> void:
-	_kills += 1
-	_enemies_alive = maxi(0, _enemies_alive - 1)
-	_hud.update_wave(_wave, _kills)
-	if _enemies_alive == 0:
-		_wave += 1
-		_player.heal(18)
-		_player.unlock_next_spirit_ring()
-		_hud.update_wave(_wave, _kills)
-		get_tree().create_timer(1.25).timeout.connect(func() -> void:
-			if is_instance_valid(self):
-				_spawn_wave(_wave)
-		)
 
 
 func _on_camera_shake(strength: float, duration: float) -> void:
@@ -153,16 +208,27 @@ func _process(delta: float) -> void:
 	if _darken_timer > 0.0:
 		_darken_timer = maxf(0.0, _darken_timer - delta)
 
+	if _round_active:
+		_round_timer = maxf(0.0, _round_timer - delta)
+		_hud.update_timer(_round_timer)
+		if _round_timer <= 0.0:
+			_end_round(_player.hp >= _rival.hp)
+
 	for e in _embers:
 		e["pos"].y -= e["speed"] * delta
 		e["pos"].x += sin(Time.get_ticks_msec() * 0.001 + e["drift"]) * 12.0 * delta
 		if e["pos"].y < -20.0:
 			e["pos"].y = GROUND_Y - 10.0
-			e["pos"].x = _camera.position.x + randf_range(-780.0, 780.0)
+			e["pos"].x = randf_range(-740.0, 740.0)
 
-	if is_instance_valid(_player):
-		_camera.position.x = clampf(_player.global_position.x, -760.0, 760.0)
-		_camera.position.y = lerpf(_camera.position.y, clampf(_player.global_position.y * 0.25 + 225.0, 280.0, 380.0), 6.0 * delta)
+	# Dynamic Fighting Camera tracking midpoint & distance zoom
+	if is_instance_valid(_player) and is_instance_valid(_rival):
+		var mid_x := (_player.global_position.x + _rival.global_position.x) * 0.5
+		var dist := absf(_player.global_position.x - _rival.global_position.x)
+		var target_zoom := clampf(1.08 - (dist - 360.0) * 0.00038, 0.88, 1.12)
+		_camera.position.x = clampf(mid_x, -260.0, 260.0)
+		_camera.position.y = 355.0
+		_camera.zoom = _camera.zoom.lerp(Vector2(target_zoom, target_zoom), 4.5 * delta)
 
 	if _shake_timer > 0.0:
 		_shake_timer -= delta
@@ -180,15 +246,15 @@ func _draw() -> void:
 	# Deep midnight cultivation sky backdrop
 	draw_rect(Rect2(cam_x - 1600, -400, 3200, 1400), Color(0.025, 0.042, 0.082), true)
 
-	# Giant celestial moon with subtle parallax
+	# Giant celestial moon centered behind the duel arena
 	var moon_pos := Vector2(cam_x * 0.72, 200.0)
 	draw_circle(moon_pos, 185.0, Color(0.28, 0.85, 0.96, 0.07))
 	draw_circle(moon_pos, 142.0, Color(0.72, 0.92, 1.0, 0.92))
 	draw_arc(moon_pos, 172.0, 0.0, TAU, 64, Color(0.32, 0.92, 1.0, 0.52), 4.0, true)
 
-	# Distant mountain range (slow parallax)
+	# Distant mountain range
 	var far_x := cam_x * 0.55
-	var far_peaks := PackedVector2Array([
+	draw_colored_polygon(PackedVector2Array([
 		Vector2(far_x - 1100, GROUND_Y),
 		Vector2(far_x - 760, 280),
 		Vector2(far_x - 520, 410),
@@ -198,12 +264,11 @@ func _draw() -> void:
 		Vector2(far_x + 610, 380),
 		Vector2(far_x + 880, 270),
 		Vector2(far_x + 1150, GROUND_Y),
-	])
-	draw_colored_polygon(far_peaks, Color(0.035, 0.068, 0.12))
+	]), Color(0.035, 0.068, 0.12))
 
-	# Mid mountain silhouettes (medium parallax)
+	# Mid mountain silhouettes
 	var mid_x := cam_x * 0.28
-	var mid_peaks := PackedVector2Array([
+	draw_colored_polygon(PackedVector2Array([
 		Vector2(mid_x - 1200, GROUND_Y),
 		Vector2(mid_x - 860, 360),
 		Vector2(mid_x - 580, 460),
@@ -213,27 +278,28 @@ func _draw() -> void:
 		Vector2(mid_x + 540, 455),
 		Vector2(mid_x + 840, 345),
 		Vector2(mid_x + 1250, GROUND_Y),
-	])
-	draw_colored_polygon(mid_peaks, Color(0.048, 0.088, 0.145))
+	]), Color(0.048, 0.088, 0.145))
 
-	# Soft misty band above the ground
+	# Soft mist band above arena floor
 	draw_rect(Rect2(cam_x - 1200, GROUND_Y - 120, 2400, 120), Color(0.16, 0.55, 0.68, 0.08), true)
 
-	# Courtyard stone pillars & glowing jade lanterns
-	for x in [-920.0, -460.0, 0.0, 460.0, 920.0]:
-		draw_rect(Rect2(x - 22, GROUND_Y - 240, 44, 240), Color(0.05, 0.072, 0.115), true)
-		draw_rect(Rect2(x - 28, GROUND_Y - 252, 56, 14), Color(0.08, 0.12, 0.18), true)
-		draw_circle(Vector2(x, GROUND_Y - 270), 28.0, Color(0.28, 0.94, 1.0, 0.16))
-		draw_circle(Vector2(x, GROUND_Y - 270), 10.0, Color(0.55, 1.0, 1.0))
+	# Arena boundary pillars & lanterns marking the 1v1 duel stage
+	for x in [-640.0, -320.0, 0.0, 320.0, 640.0]:
+		var is_edge := absf(x) >= 600.0
+		var col := Color(0.95, 0.28, 0.36) if is_edge else Color(0.32, 0.96, 1.0)
+		draw_rect(Rect2(x - 20, GROUND_Y - 250, 40, 250), Color(0.05, 0.072, 0.115), true)
+		draw_rect(Rect2(x - 26, GROUND_Y - 262, 52, 14), Color(0.08, 0.12, 0.18), true)
+		draw_circle(Vector2(x, GROUND_Y - 280), 28.0, Color(col.r, col.g, col.b, 0.18))
+		draw_circle(Vector2(x, GROUND_Y - 280), 10.0, col.lightened(0.35))
 
 	# Floating spirit embers
 	for e in _embers:
 		draw_circle(e["pos"], e["size"], e["color"])
 
 	# Ground stone platform with glowing jade edge
-	draw_rect(Rect2(-1500, GROUND_Y, 3000, 320), Color(0.032, 0.048, 0.078), true)
-	draw_line(Vector2(-1500, GROUND_Y), Vector2(1500, GROUND_Y), Color(0.28, 0.96, 1.0, 0.85), 4.0, true)
-	draw_line(Vector2(-1500, GROUND_Y + 4), Vector2(1500, GROUND_Y + 4), Color(0.2, 0.85, 0.95, 0.25), 10.0, true)
+	draw_rect(Rect2(-1200, GROUND_Y, 2400, 320), Color(0.032, 0.048, 0.078), true)
+	draw_line(Vector2(-650, GROUND_Y), Vector2(650, GROUND_Y), Color(0.28, 0.96, 1.0, 0.85), 4.0, true)
+	draw_line(Vector2(-650, GROUND_Y + 4), Vector2(650, GROUND_Y + 4), Color(0.2, 0.85, 0.95, 0.25), 10.0, true)
 
 	# Cinematic darkening veil during ultimate (Vạn Kiếm Quy Tông)
 	if _darken_timer > 0.0:
